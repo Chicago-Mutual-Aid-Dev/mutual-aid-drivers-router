@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<title>Your Delivery Route</title>
+<style>
+  /* The whole route lives in the link after "#", which browsers never send to the web server. */
+  :root { --bg:#f4f6f8; --card:#fff; --ink:#17202a; --muted:#5b6876; --line:#dbe1e7; --accent:#0b63c9; --accent-ink:#fff;
+          --done:#1a7f37; --done-bg:#e8f5ec; --next:#fff7e0; --warn:#8a5a00; color-scheme: light; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#0f1419; --card:#18202a; --ink:#e7ecf1; --muted:#9aa7b4; --line:#2b3644;
+          --accent:#5aa2ff; --accent-ink:#0b1220; --done:#5cc97a; --done-bg:#16291d; --next:#2d2711; --warn:#f0cf7a; color-scheme: dark; } }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+         padding: max(12px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) max(28px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left)); }
+  main { max-width: 640px; margin: 0 auto; display: grid; gap: 12px; }
+  h1 { font-size: 24px; margin: 4px 0 0; line-height: 1.2; }
+  .sub { color: var(--muted); margin: 2px 0 0; }
+  .bar { height: 10px; border-radius: 6px; background: var(--line); overflow: hidden; }
+  .bar span { display:block; height:100%; background: var(--done); transition: width .3s; }
+  .progress { display:grid; gap:6px; font-weight:600; }
+  .btn { display:flex; align-items:center; justify-content:center; gap:6px; min-height:48px; padding:10px 14px; border-radius:10px;
+         border:1px solid var(--line); background:var(--card); color:var(--ink); font:inherit; font-weight:600; text-decoration:none; cursor:pointer; }
+  .btn.primary { background:var(--accent); color:var(--accent-ink); border-color:var(--accent); font-size:17px; }
+  .btn:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:12px 14px; display:grid; gap:8px; }
+  .card.next { background: var(--next); border-color: var(--warn); }
+  .card.done { background: var(--done-bg); }
+  .card.done .addr, .card.done .who { text-decoration: line-through; opacity: .7; }
+  .row { display:flex; gap:10px; align-items:flex-start; }
+  .num { flex:0 0 32px; height:32px; border-radius:50%; background:var(--accent); color:var(--accent-ink); display:flex; align-items:center; justify-content:center; font-weight:700; }
+  .card.done .num { background: var(--done); }
+  .who { font-weight:700; }
+  .addr { font-size:17px; }
+  .note { background: var(--bg); border-radius:8px; padding:6px 10px; font-size:15px; }
+  .actions { display:grid; grid-template-columns: 1fr auto; gap:8px; }
+  .check { display:flex; align-items:center; gap:8px; min-height:48px; padding:0 14px; border:1px solid var(--line); border-radius:10px; font-weight:600; cursor:pointer; }
+  .check input { width:22px; height:22px; accent-color: var(--done); }
+  .endcap { color: var(--muted); font-size: 15px; }
+  .endcap b { color: var(--ink); }
+  .settings { display:flex; align-items:center; gap:8px; color:var(--muted); font-size:14px; }
+  select { font:inherit; padding:6px 8px; border-radius:8px; border:1px solid var(--line); background:var(--card); color:var(--ink); }
+  .err { background: var(--card); border:1px solid var(--line); border-radius:12px; padding:16px; }
+  .all-done { text-align:center; font-weight:700; color: var(--done); padding: 8px; }
+</style>
+</head>
+<body>
+<main id="app" aria-live="polite">
+  <p class="sub">Loading your route…</p>
+</main>
+<script>
+(function () {
+  const app = document.getElementById("app");
+  const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+  const store = {
+    get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } },
+    set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} },
+  };
+
+  function b64ToBytes(s) {
+    s = s.replace(/-/g, "+").replace(/_/g, "/");
+    while (s.length % 4) s += "=";
+    const bin = atob(s), out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  }
+  async function decode(token) {
+    // "z" = deflate-compressed JSON, "j" = plain JSON (for older phones that can't compress)
+    const kind = token[0], bytes = b64ToBytes(token.slice(1));
+    if (kind === "z") {
+      if (!("DecompressionStream" in window)) throw new Error("This phone's browser is too old to open the route. Try Chrome or update the phone.");
+      const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
+      return JSON.parse(await new Response(stream).text());
+    }
+    if (kind === "j") return JSON.parse(new TextDecoder().decode(bytes));
+    throw new Error("unknown format");
+  }
+
+  function navUrl(lat, lon, app) {
+    const ll = `${lat},${lon}`;
+    return app === "apple"
+      ? `https://maps.apple.com/?daddr=${ll}&dirflg=d`
+      : `https://www.google.com/maps/dir/?api=1&destination=${ll}&travelmode=driving`;
+  }
+  function wholeRouteUrl(points, end) { // from your current location through the next stops (Google allows 9 in between)
+    const legs = points.slice(0, 9);
+    const dest = points.length > 9 ? points[9] : end;
+    const q = new URLSearchParams({ api: "1", destination: `${dest[0]},${dest[1]}`, travelmode: "driving" });
+    if (legs.length && dest !== legs[legs.length - 1]) q.set("waypoints", legs.map(p => `${p[0]},${p[1]}`).join("|"));
+    return "https://www.google.com/maps/dir/?" + q.toString().replace(/%2C/g, ",").replace(/%7C/g, "|");
+  }
+
+  function render(r, key) {
+    const done = new Set(store.get(key) || []);
+    const mapsApp = store.get("mapsApp") || (/iPhone|iPad|iPod|Macintosh/.test(navigator.userAgent) ? "apple" : "google");
+    const stops = r.p.map((p, i) => ({ i, lat: p[0], lon: p[1], addr: p[2], who: p[3] || "", note: p[4] || "" }));
+    const next = stops.find(s => !done.has(s.i));
+    const count = done.size, total = stops.length;
+    const remaining = stops.filter(s => !done.has(s.i)).map(s => [s.lat, s.lon]);
+    const end = [r.e[0], r.e[1]];
+
+    app.innerHTML = `
+      <header>
+        <h1>${esc(r.n ? r.n + "'s route" : "Your route")}</h1>
+        <p class="sub">${esc(r.d || "")}${r.d ? " · " : ""}${total} stop${total === 1 ? "" : "s"}</p>
+      </header>
+      <div class="progress"><span>${count} of ${total} delivered</span><div class="bar"><span style="width:${total ? 100 * count / total : 0}%"></span></div></div>
+      ${next ? `<a class="btn primary" href="${navUrl(next.lat, next.lon, mapsApp)}" target="_blank" rel="noopener">Navigate to stop ${next.i + 1}${next.who ? ": " + esc(next.who) : ""}</a>`
+             : `<div class="all-done">All stops delivered. Thank you!</div><a class="btn primary" href="${navUrl(end[0], end[1], mapsApp)}" target="_blank" rel="noopener">Navigate to finish</a>`}
+      ${remaining.length > 1 ? `<a class="btn" href="${wholeRouteUrl(remaining, end)}" target="_blank" rel="noopener">Open ${remaining.length > 9 ? "next 9 stops" : "the rest of the route"} in Google Maps</a>` : ""}
+      <div class="endcap"><b>Start:</b> ${esc(r.s[2] || "")}</div>
+      ${stops.map(s => `
+        <section class="card${done.has(s.i) ? " done" : ""}${next && next.i === s.i ? " next" : ""}">
+          <div class="row"><div class="num">${s.i + 1}</div><div>
+            ${s.who ? `<div class="who">${esc(s.who)}</div>` : ""}
+            <div class="addr">${esc(s.addr)}</div>
+          </div></div>
+          ${s.note ? `<div class="note">${esc(s.note)}</div>` : ""}
+          <div class="actions">
+            <a class="btn" href="${navUrl(s.lat, s.lon, mapsApp)}" target="_blank" rel="noopener">Navigate</a>
+            <label class="check"><input type="checkbox" data-i="${s.i}" ${done.has(s.i) ? "checked" : ""}> Delivered</label>
+          </div>
+        </section>`).join("")}
+      <div class="endcap"><b>Finish:</b> ${esc(r.e[2] || "")}</div>
+      <div class="settings"><label for="mapsApp">Open directions in</label>
+        <select id="mapsApp"><option value="google">Google Maps</option><option value="apple">Apple Maps</option></select></div>
+      <p class="sub" style="font-size:13px">Checkmarks are saved on this phone only.</p>`;
+
+    app.querySelector("#mapsApp").value = mapsApp;
+    app.querySelector("#mapsApp").onchange = (e) => { store.set("mapsApp", e.target.value); render(r, key); };
+    app.querySelectorAll("input[data-i]").forEach(cb => cb.onchange = () => {
+      const set = new Set(store.get(key) || []);
+      cb.checked ? set.add(+cb.dataset.i) : set.delete(+cb.dataset.i);
+      store.set(key, [...set]);
+      render(r, key);
+    });
+  }
+
+  async function start() {
+    const m = location.hash.match(/[#&]r=([A-Za-z0-9_-]+)/);
+    if (!m) {
+      app.innerHTML = `<div class="err"><h1>No route in this link</h1><p>Open the full link from your text message. If it was cut off, ask your coordinator to send it again.</p></div>`;
+      return;
+    }
+    try {
+      const r = await decode(m[1]);
+      document.title = r.n ? `${r.n}'s Delivery Route` : "Your Delivery Route";
+      render(r, "done:" + m[1].slice(-24));
+    } catch (e) {
+      app.innerHTML = `<div class="err"><h1>This route link didn't open</h1><p>${esc(e.message && e.message.includes("browser") ? e.message : "The link may have been cut off. Ask your coordinator to send it again.")}</p></div>`;
+    }
+  }
+  window.addEventListener("hashchange", start);
+  start();
+})();
+</script>
+</body>
+</html>
