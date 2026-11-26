@@ -8,13 +8,13 @@
 <title>Your Delivery Route</title>
 <style>
   /* The whole route lives in the link after "#", which browsers never send to the web server. */
-  :root { --bg:#f4f6f8; --card:#fff; --ink:#17202a; --muted:#5b6876; --line:#dbe1e7; --accent:#0b63c9; --accent-ink:#fff;
-          --done:#1a7f37; --done-bg:#e8f5ec; --next:#fff7e0; --warn:#8a5a00; color-scheme: light; }
-  @media (prefers-color-scheme: dark) { :root { --bg:#0f1419; --card:#18202a; --ink:#e7ecf1; --muted:#9aa7b4; --line:#2b3644;
-          --accent:#5aa2ff; --accent-ink:#0b1220; --done:#5cc97a; --done-bg:#16291d; --next:#2d2711; --warn:#f0cf7a; color-scheme: dark; } }
+  :root { --bg:#f3f3f3; --card:#ffffff; --ink:#1b1b1b; --muted:#616161; --line:#e0e0e0; --accent:#005fb8; --accent-ink:#fff;
+          --done:#1a7f37; --done-bg:#e8f5ec; --next:#fff7e0; --warn:#8a5a00; --skip:#b45309; --skip-bg:#fff1e6; color-scheme: light; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#202020; --card:#2b2b2b; --ink:#ffffff; --muted:#c5c5c5; --line:#3d3d3d;
+          --accent:#60cdff; --accent-ink:#003352; --done:#5cc97a; --done-bg:#16291d; --next:#2d2711; --warn:#f0cf7a; --skip:#f59e4b; --skip-bg:#33200f; color-scheme: dark; } }
   * { box-sizing: border-box; }
   html { -webkit-text-size-adjust: 100%; }
-  body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.45 "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
          padding: max(12px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) max(28px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left)); }
   main { max-width: 640px; margin: 0 auto; display: grid; gap: 12px; }
   h1 { font-size: 24px; margin: 4px 0 0; line-height: 1.2; }
@@ -22,11 +22,11 @@
   .bar { height: 10px; border-radius: 6px; background: var(--line); overflow: hidden; }
   .bar span { display:block; height:100%; background: var(--done); transition: width .3s; }
   .progress { display:grid; gap:6px; font-weight:600; }
-  .btn { display:flex; align-items:center; justify-content:center; gap:6px; min-height:48px; padding:10px 14px; border-radius:10px;
+  .btn { display:flex; align-items:center; justify-content:center; gap:6px; min-height:48px; padding:10px 14px; border-radius:6px;
          border:1px solid var(--line); background:var(--card); color:var(--ink); font:inherit; font-weight:600; text-decoration:none; cursor:pointer; }
   .btn.primary { background:var(--accent); color:var(--accent-ink); border-color:var(--accent); font-size:17px; }
   .btn:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
-  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:12px 14px; display:grid; gap:8px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:12px 14px; display:grid; gap:8px; }
   .card.next { background: var(--next); border-color: var(--warn); }
   .card.done { background: var(--done-bg); }
   .card.done .addr, .card.done .who { text-decoration: line-through; opacity: .7; }
@@ -37,14 +37,29 @@
   .addr { font-size:17px; }
   .note { background: var(--bg); border-radius:8px; padding:6px 10px; font-size:15px; }
   .actions { display:grid; grid-template-columns: 1fr auto; gap:8px; }
-  .check { display:flex; align-items:center; gap:8px; min-height:48px; padding:0 14px; border:1px solid var(--line); border-radius:10px; font-weight:600; cursor:pointer; }
+  .check { display:flex; align-items:center; gap:8px; min-height:48px; padding:0 14px; border:1px solid var(--line); border-radius:6px; font-weight:600; cursor:pointer; }
   .check input { width:22px; height:22px; accent-color: var(--done); }
   .endcap { color: var(--muted); font-size: 15px; }
   .endcap b { color: var(--ink); }
   .settings { display:flex; align-items:center; gap:8px; color:var(--muted); font-size:14px; }
   select { font:inherit; padding:6px 8px; border-radius:8px; border:1px solid var(--line); background:var(--card); color:var(--ink); }
-  .err { background: var(--card); border:1px solid var(--line); border-radius:12px; padding:16px; }
+  .updated { background:var(--card); border:1px solid var(--accent); border-radius:8px; padding:12px 14px; margin:12px 0; display:flex; gap:10px; align-items:center; justify-content:space-between; font-weight:600; }
+  .updated .btn { flex:none; min-height:36px; }
+  .err { background: var(--card); border:1px solid var(--line); border-radius:8px; padding:16px; }
   .all-done { text-align:center; font-weight:700; color: var(--done); padding: 8px; }
+  .sync { font-size:13px; color: var(--muted); }
+  .removed { background: var(--skip-bg); border:1px solid var(--skip); color: var(--ink); border-radius:6px; padding:10px 12px; font-weight:600; }
+  .es { display:inline-block; background:#fde68a; color:#4a3200; border-radius:6px; padding:2px 8px; font-size:14px; font-weight:700; margin-top:2px; }
+  .items { font-size:15px; }
+  .items b { font-weight:600; color: var(--muted); }
+  .contact { display:grid; grid-template-columns: 1fr 1fr; gap:8px; }
+  .card.skipped { background: var(--skip-bg); border-color: var(--skip); }
+  .card.skipped .num { background: var(--skip); }
+  .skipline { display:flex; justify-content:space-between; align-items:center; gap:8px; color: var(--skip); font-weight:700; }
+  .linkbtn { background:none; border:0; color: var(--muted); font:inherit; font-size:15px; text-decoration:underline; padding:6px 0; cursor:pointer; justify-self:start; }
+  .reasons { display:grid; grid-template-columns: 1fr 1fr; gap:8px; }
+  .reasons .btn { min-height:44px; font-size:15px; }
+  .sync.bad { color: var(--warn); }
 </style>
 </head>
 <body>
@@ -93,13 +108,55 @@
     return "https://www.google.com/maps/dir/?" + q.toString().replace(/%2C/g, ",").replace(/%7C/g, "|");
   }
 
+  // ---- sending checkmarks to the coordinator (only stop numbers, never addresses) ----
+  const sync = { state: "", timer: null };
+  async function sendProgress(r, key) {
+    if (!r.t) return;  // links made before v1.1 don't report
+    if (sync.state === "gone") return;
+    const delivered = store.get(key) || [];
+    const skipped = store.get(key + ":skip") || {};  // {stop number: reason}
+    store.set(key + ":pending", true);
+    try {
+      const res = await fetch(r.t[0], { method: "POST", headers: { "Content-Type": "text/plain" },
+        // base: what this link already showed as delivered / skipped when it was made (an updated link)
+        body: JSON.stringify({ token: r.t[1], delivered, skipped, base: { d: r.x || [], s: r.k || [] } }) });
+      if (res.status === 410) {  // the coordinator deleted this route set
+        sync.state = "gone"; store.set(key + ":pending", false); store.set(key + ":gone", true);
+        render(r, key);
+        return;
+      }
+      if (!res.ok) throw new Error(String(res.status));
+      store.set(key + ":pending", false);
+      sync.state = "ok";
+    } catch (e) {
+      sync.state = "bad";
+      clearTimeout(sync.timer);
+      sync.timer = setTimeout(() => sendProgress(r, key), 30000);  // keep trying while the page is open
+    }
+    const el = document.getElementById("sync");
+    if (el) { el.className = "sync" + (sync.state === "bad" ? " bad" : ""); el.textContent = syncText(r); }
+  }
+  function syncText(r) {
+    if (!r.t) return "Checkmarks are saved on this phone only.";
+    if (sync.state === "gone") return "Your coordinator removed this route, so checkmarks are no longer shared. Check with them before delivering.";
+    if (sync.state === "ok") return "Your coordinator can see your checkmarks.";
+    if (sync.state === "bad") return "Couldn't reach your coordinator. Checkmarks are saved and will be sent when you're back online.";
+    return "Checkmarks are shared with your coordinator.";
+  }
+
+  const REASONS = ["No answer", "Wrong address", "Refused", "Other"];
+  let askSkip = -1;  // stop whose "why skipped?" buttons are showing
   function render(r, key) {
     const done = new Set(store.get(key) || []);
+    const skips = store.get(key + ":skip") || {};
+    const isSkip = (i) => Object.prototype.hasOwnProperty.call(skips, i);
     const mapsApp = store.get("mapsApp") || (/iPhone|iPad|iPod|Macintosh/.test(navigator.userAgent) ? "apple" : "google");
-    const stops = r.p.map((p, i) => ({ i, lat: p[0], lon: p[1], addr: p[2], who: p[3] || "", note: p[4] || "" }));
-    const next = stops.find(s => !done.has(s.i));
-    const count = done.size, total = stops.length;
-    const remaining = stops.filter(s => !done.has(s.i)).map(s => [s.lat, s.lon]);
+    const stops = r.p.map((p, i) => ({ i, lat: p[0], lon: p[1], addr: p[2], who: p[3] || "", note: p[4] || "",
+      phone: p[5] || "", items: p[6] || "", es: !!p[7] }));
+    const tel = (n) => String(n).replace(/[^\d+]/g, "");
+    const next = stops.find(s => !done.has(s.i) && !isSkip(s.i));
+    const count = done.size, nskip = stops.filter(s => isSkip(s.i)).length, total = stops.length;
+    const remaining = stops.filter(s => !done.has(s.i) && !isSkip(s.i)).map(s => [s.lat, s.lon]);
     const end = [r.e[0], r.e[1]];
 
     app.innerHTML = `
@@ -107,48 +164,155 @@
         <h1>${esc(r.n ? r.n + "'s route" : "Your route")}</h1>
         <p class="sub">${esc(r.d || "")}${r.d ? " · " : ""}${total} stop${total === 1 ? "" : "s"}</p>
       </header>
-      <div class="progress"><span>${count} of ${total} delivered</span><div class="bar"><span style="width:${total ? 100 * count / total : 0}%"></span></div></div>
+      ${store.get(key + ":updated") ? `<div class="updated"><span>Your coordinator changed your route. Stops you already delivered are kept.</span><button type="button" class="btn" data-okupd="1">OK</button></div>` : ""}
+      ${sync.state === "gone" ? `<div class="removed">Your coordinator removed this route. Check with them before you keep delivering.</div>` : ""}
+      <div class="progress"><span>${count} delivered${nskip ? `, ${nskip} skipped` : ""} of ${total}</span><div class="bar"><span style="width:${total ? 100 * (count + nskip) / total : 0}%"></span></div></div>
       ${next ? `<a class="btn primary" href="${navUrl(next.lat, next.lon, mapsApp)}" target="_blank" rel="noopener">Navigate to stop ${next.i + 1}${next.who ? ": " + esc(next.who) : ""}</a>`
-             : `<div class="all-done">All stops delivered. Thank you!</div><a class="btn primary" href="${navUrl(end[0], end[1], mapsApp)}" target="_blank" rel="noopener">Navigate to finish</a>`}
+             : !total ? `<div class="all-done">You have no stops on this route now. Thank you!</div>`
+             : `<div class="all-done">${nskip ? `All stops done (${nskip} skipped). Thank you!` : "All stops delivered. Thank you!"}</div><a class="btn primary" href="${navUrl(end[0], end[1], mapsApp)}" target="_blank" rel="noopener">Navigate to finish</a>`}
       ${remaining.length > 1 ? `<a class="btn" href="${wholeRouteUrl(remaining, end)}" target="_blank" rel="noopener">Open ${remaining.length > 9 ? "next 9 stops" : "the rest of the route"} in Google Maps</a>` : ""}
       <div class="endcap"><b>Start:</b> ${esc(r.s[2] || "")}</div>
       ${stops.map(s => `
-        <section class="card${done.has(s.i) ? " done" : ""}${next && next.i === s.i ? " next" : ""}">
+        <section class="card${done.has(s.i) ? " done" : ""}${isSkip(s.i) ? " skipped" : ""}${next && next.i === s.i ? " next" : ""}">
           <div class="row"><div class="num">${s.i + 1}</div><div>
             ${s.who ? `<div class="who">${esc(s.who)}</div>` : ""}
+            ${s.es ? `<div class="es">Spanish only · Solo español</div>` : ""}
             <div class="addr">${esc(s.addr)}</div>
           </div></div>
+          ${s.items ? `<div class="items"><b>Delivering:</b> ${esc(s.items)}</div>` : ""}
           ${s.note ? `<div class="note">${esc(s.note)}</div>` : ""}
+          ${s.phone && tel(s.phone).length >= 7 ? `<div class="contact">
+            <a class="btn" href="tel:${tel(s.phone)}">Call ${esc(s.who ? s.who.split(" ")[0] : "")}</a>
+            <a class="btn" href="sms:${tel(s.phone)}">Text</a></div>` : ""}
           <div class="actions">
             <a class="btn" href="${navUrl(s.lat, s.lon, mapsApp)}" target="_blank" rel="noopener">Navigate</a>
             <label class="check"><input type="checkbox" data-i="${s.i}" ${done.has(s.i) ? "checked" : ""}> Delivered</label>
           </div>
+          ${isSkip(s.i) ? `<div class="skipline"><span>Skipped: ${esc(skips[s.i])}</span><button type="button" class="linkbtn" data-unskip="${s.i}">Undo skip</button></div>`
+            : done.has(s.i) ? "" : askSkip === s.i ? `<div class="reasons">${REASONS.map(x => `<button type="button" class="btn" data-skip="${s.i}" data-why="${x}">${x}</button>`).join("")}</div>
+              <button type="button" class="linkbtn" data-cancel="1">Cancel</button>`
+            : `<button type="button" class="linkbtn" data-ask="${s.i}">Couldn't deliver? Mark skipped</button>`}
         </section>`).join("")}
       <div class="endcap"><b>Finish:</b> ${esc(r.e[2] || "")}</div>
       <div class="settings"><label for="mapsApp">Open directions in</label>
         <select id="mapsApp"><option value="google">Google Maps</option><option value="apple">Apple Maps</option></select></div>
-      <p class="sub" style="font-size:13px">Checkmarks are saved on this phone only.</p>`;
+      <p id="sync" class="sync${sync.state === "bad" ? " bad" : ""}">${esc(syncText(r))}</p>`;
 
+    const ok = app.querySelector("[data-okupd]");
+    if (ok) ok.onclick = () => { store.set(key + ":updated", false); render(r, key); };
     app.querySelector("#mapsApp").value = mapsApp;
     app.querySelector("#mapsApp").onchange = (e) => { store.set("mapsApp", e.target.value); render(r, key); };
     app.querySelectorAll("input[data-i]").forEach(cb => cb.onchange = () => {
       const set = new Set(store.get(key) || []);
       cb.checked ? set.add(+cb.dataset.i) : set.delete(+cb.dataset.i);
       store.set(key, [...set]);
+      if (cb.checked) { const sk = store.get(key + ":skip") || {}; delete sk[cb.dataset.i]; store.set(key + ":skip", sk); }
+      sendProgress(r, key);
       render(r, key);
     });
+    const setSkip = (i, why) => {
+      const sk = store.get(key + ":skip") || {};
+      if (why) sk[i] = why; else delete sk[i];
+      store.set(key + ":skip", sk);
+      askSkip = -1; sendProgress(r, key); render(r, key);
+    };
+    app.querySelectorAll("[data-ask]").forEach(b => b.onclick = () => { askSkip = +b.dataset.ask; render(r, key); });
+    app.querySelectorAll("[data-cancel]").forEach(b => b.onclick = () => { askSkip = -1; render(r, key); });
+    app.querySelectorAll("[data-skip]").forEach(b => b.onclick = () => setSkip(b.dataset.skip, b.dataset.why));
+    app.querySelectorAll("[data-unskip]").forEach(b => b.onclick = () => setSkip(b.dataset.unskip, ""));
   }
 
+  // ---- route updates (v1.7): the coordinator changed this route after sending it ----
+  let current = null;  // {r, key, root}: the route on screen, and the link it was opened from
+  function latestUrl(r) {
+    const u = new URL(r.t[0]);
+    u.pathname = u.pathname.replace(/\/+$/, "") + "/latest";
+    if (!u.searchParams.has("rev")) u.searchParams.set("rev", "0");
+    u.searchParams.set("k", r.t[1]);
+    return u.href;
+  }
+  let checking = false;
+  async function checkUpdate() {
+    if (!current || !current.r.t || checking || sync.state === "gone" || navigator.onLine === false) return;
+    checking = true;
+    try {
+      const { r, key, root } = current;
+      if (store.get(key + ":pending")) await sendProgress(r, key);  // first make sure the coordinator has our checkmarks
+      if (store.get(key + ":pending") || sync.state === "gone") return;
+      const res = await fetch(latestUrl(r), { cache: "no-store" });
+      if (res.status === 410) { sync.state = "gone"; store.set(key + ":gone", true); render(r, key); return; }
+      if (res.status !== 200) return;
+      const d = await res.json();
+      if (!/^[zj][A-Za-z0-9_-]+$/.test(d.r || "")) return;
+      const r2 = await decode(d.r);
+      // What's delivered and skipped right now, as the coordinator's planner has it.
+      r2.x = (d.x || []).filter(i => Number.isInteger(i));
+      r2.k = (d.k || []).filter(a => Array.isArray(a) && Number.isInteger(a[0]));
+      const key2 = "done:" + d.r.slice(-24);
+      store.set(key2, r2.x);
+      store.set(key2 + ":skip", Object.fromEntries(r2.k));
+      store.set(key2 + ":pending", false);
+      store.set(key2 + ":updated", true);
+      store.set("latest:" + root, d.r);  // opening the old link again shows the new route
+      current = { r: r2, key: key2, root };
+      document.title = r2.n ? `${r2.n}'s Delivery Route` : "Your Delivery Route";
+      render(r2, key2);
+    } catch (e) {
+      // no signal: try again later
+    } finally { checking = false; }
+  }
+  setInterval(checkUpdate, 120000);
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") checkUpdate(); });
+  window.addEventListener("online", () => checkUpdate());
+
   async function start() {
-    const m = location.hash.match(/[#&]r=([A-Za-z0-9_-]+)/);
+    let m = location.hash.match(/[#&]r=([A-Za-z0-9_-]+)/);
+    const short = location.hash.match(/[#&]u=([A-Za-z0-9_-]+)/);
+    if (!m && short) {
+      // A short link (long routes): fetch the route from the planner, and keep a copy for offline use.
+      const ck = "link:" + short[1].slice(-24);
+      let data = store.get(ck);
+      if (!data) {
+        app.innerHTML = `<p style="padding:20px;color:var(--muted, #666)">Loading your route…</p>`;
+        try {
+          const res = await fetch(new TextDecoder().decode(b64ToBytes(short[1])));
+          if (res.status === 410 || res.status === 403) {
+            app.innerHTML = `<div class="err"><h1>This route was removed</h1><p>Your coordinator removed this route or it is more than two weeks old. Ask them for a new link if you still need it.</p></div>`;
+            return;
+          }
+          data = (await res.json()).r;
+          if (!/^[zj][A-Za-z0-9_-]+$/.test(data || "")) throw new Error("bad");
+          store.set(ck, data);
+        } catch (e) {
+          app.innerHTML = `<div class="err"><h1>Couldn't load your route</h1><p>Check that the phone has signal, then <a href="" onclick="location.reload();return false">try again</a>.</p></div>`;
+          return;
+        }
+      }
+      m = [null, data];
+    }
     if (!m) {
       app.innerHTML = `<div class="err"><h1>No route in this link</h1><p>Open the full link from your text message. If it was cut off, ask your coordinator to send it again.</p></div>`;
       return;
     }
     try {
-      const r = await decode(m[1]);
+      const root = m[1].slice(-24);
+      let packed = m[1];
+      const newer = store.get("latest:" + root);
+      if (newer && /^[zj][A-Za-z0-9_-]+$/.test(newer)) packed = newer;  // the coordinator updated this route earlier
+      let r;
+      try { r = await decode(packed); } catch (e) { packed = m[1]; r = await decode(packed); }
+      m = [m[0], packed];
       document.title = r.n ? `${r.n}'s Delivery Route` : "Your Delivery Route";
-      render(r, "done:" + m[1].slice(-24));
+      const key = "done:" + m[1].slice(-24);
+      // An updated link (a stop was moved) carries the stops already delivered, so they show ticked.
+      if (store.get(key) == null && Array.isArray(r.x)) store.set(key, r.x.filter(i => Number.isInteger(i)));
+      if (store.get(key + ":skip") == null && Array.isArray(r.k)) store.set(key + ":skip", Object.fromEntries(r.k.filter(a => Array.isArray(a) && Number.isInteger(a[0]))));
+      if (store.get(key + ":gone")) sync.state = "gone";
+      render(r, key);
+      current = { r, key, root };
+      if (store.get(key + ":pending")) sendProgress(r, key);  // finish a send that didn't get through
+      window.addEventListener("online", () => { if (current && store.get(current.key + ":pending")) sendProgress(current.r, current.key); });
+      checkUpdate();
     } catch (e) {
       app.innerHTML = `<div class="err"><h1>This route link didn't open</h1><p>${esc(e.message && e.message.includes("browser") ? e.message : "The link may have been cut off. Ask your coordinator to send it again.")}</p></div>`;
     }
