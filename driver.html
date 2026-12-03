@@ -49,6 +49,7 @@
   .all-done { text-align:center; font-weight:700; color: var(--done); padding: 8px; }
   .sync { font-size:13px; color: var(--muted); }
   .removed { background: var(--skip-bg); border:1px solid var(--skip); color: var(--ink); border-radius:6px; padding:10px 12px; font-weight:600; }
+  .pref { font-size:14px; color:var(--muted, #555); margin:4px 0 0; }
   .es { display:inline-block; background:#fde68a; color:#4a3200; border-radius:6px; padding:2px 8px; font-size:14px; font-weight:700; margin-top:2px; }
   .items { font-size:15px; }
   .items b { font-weight:600; color: var(--muted); }
@@ -152,7 +153,7 @@
     const isSkip = (i) => Object.prototype.hasOwnProperty.call(skips, i);
     const mapsApp = store.get("mapsApp") || (/iPhone|iPad|iPod|Macintosh/.test(navigator.userAgent) ? "apple" : "google");
     const stops = r.p.map((p, i) => ({ i, lat: p[0], lon: p[1], addr: p[2], who: p[3] || "", note: p[4] || "",
-      phone: p[5] || "", items: p[6] || "", es: !!p[7] }));
+      phone: p[5] || "", items: p[6] || "", es: !!p[7], reach: +p[8] || 0 }));  // reach: 1 call only, 2 text only, anything else = call or text
     const tel = (n) => String(n).replace(/[^\d+]/g, "");
     const next = stops.find(s => !done.has(s.i) && !isSkip(s.i));
     const count = done.size, nskip = stops.filter(s => isSkip(s.i)).length, total = stops.length;
@@ -181,9 +182,10 @@
           </div></div>
           ${s.items ? `<div class="items"><b>Delivering:</b> ${esc(s.items)}</div>` : ""}
           ${s.note ? `<div class="note">${esc(s.note)}</div>` : ""}
-          ${s.phone && tel(s.phone).length >= 7 ? `<div class="contact">
-            <a class="btn" href="tel:${tel(s.phone)}">Call ${esc(s.who ? s.who.split(" ")[0] : "")}</a>
-            <a class="btn" href="sms:${tel(s.phone)}">Text</a></div>` : ""}
+          ${s.phone && tel(s.phone).length >= 7 ? (`<div class="contact">
+            ${s.reach !== 2 ? `<a class="btn" href="tel:${tel(s.phone)}">Call ${esc(s.who ? s.who.split(" ")[0] : "")}</a>` : ""}
+            ${s.reach !== 1 ? `<a class="btn" href="sms:${tel(s.phone)}">Text${s.reach === 2 && s.who ? " " + esc(s.who.split(" ")[0]) : ""}</a>` : ""}</div>
+            ${s.reach === 1 ? `<div class="pref">Prefers a call, not a text</div>` : s.reach === 2 ? `<div class="pref">Prefers a text, not a call</div>` : ""}`) : `<div class="pref">No phone number provided</div>`}
           <div class="actions">
             <a class="btn" href="${navUrl(s.lat, s.lon, mapsApp)}" target="_blank" rel="noopener">Navigate</a>
             <label class="check"><input type="checkbox" data-i="${s.i}" ${done.has(s.i) ? "checked" : ""}> Delivered</label>
