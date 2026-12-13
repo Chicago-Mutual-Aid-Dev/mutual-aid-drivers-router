@@ -95,19 +95,23 @@
     throw new Error("unknown format");
   }
 
-  function navUrl(lat, lon, app) {
-    const ll = `${lat},${lon}`;
+  // Directions go to the street address (v1.16.1), so the maps app finds the actual house. The map
+  // pin's position is only an estimate along the block. Each place is {lat, lon, go}.
+  const where = (pl) => (pl.go ? pl.go : `${pl.lat},${pl.lon}`);
+  function navUrl(pl, app) {
+    const to = encodeURIComponent(where(pl)).replace(/%2C/g, ",");
     return app === "apple"
-      ? `https://maps.apple.com/?daddr=${ll}&dirflg=d`
-      : `https://www.google.com/maps/dir/?api=1&destination=${ll}&travelmode=driving`;
+      ? `https://maps.apple.com/?daddr=${to}&dirflg=d`
+      : `https://www.google.com/maps/dir/?api=1&destination=${to}&travelmode=driving`;
   }
-  function wholeRouteUrl(points, end) { // from your current location through the next stops (Google allows 9 in between)
-    const legs = points.slice(0, 9);
-    const dest = points.length > 9 ? points[9] : end;
-    const q = new URLSearchParams({ api: "1", destination: `${dest[0]},${dest[1]}`, travelmode: "driving" });
-    if (legs.length && dest !== legs[legs.length - 1]) q.set("waypoints", legs.map(p => `${p[0]},${p[1]}`).join("|"));
+  function wholeRouteUrl(places, end) { // from your current location through the next stops (Google allows 9 in between)
+    const legs = places.slice(0, 9);
+    const dest = places.length > 9 ? places[9] : end;
+    const q = new URLSearchParams({ api: "1", destination: where(dest), travelmode: "driving" });
+    if (legs.length && dest !== legs[legs.length - 1]) q.set("waypoints", legs.map(where).join("|"));
     return "https://www.google.com/maps/dir/?" + q.toString().replace(/%2C/g, ",").replace(/%7C/g, "|");
   }
+  const place = (a) => ({ lat: a[0], lon: a[1], go: String(a[3] || a[2] || "").trim() });  // start / finish
 
   // ---- sending checkmarks to the coordinator (only stop numbers, never addresses) ----
   const sync = { state: "", timer: null };
@@ -116,19 +120,29 @@
     if (sync.state === "gone") return;
     const delivered = store.get(key) || [];
     const skipped = store.get(key + ":skip") || {};  // {stop number: reason}
+    // v1.16: only the stops this phone changed are sent as changes, so another phone with the
+    // same route open never has its checkmarks undone by this one.
+    const dirty = store.get(key + ":dirty") || {};  // {stop number: change counter}
+    const sentAt = store.get(key + ":seq") || 0;
     store.set(key + ":pending", true);
     try {
       const res = await fetch(r.t[0], { method: "POST", headers: { "Content-Type": "text/plain" },
         // base: what this link already showed as delivered / skipped when it was made (an updated link)
-        body: JSON.stringify({ token: r.t[1], delivered, skipped, base: { d: r.x || [], s: r.k || [] } }) });
+        body: JSON.stringify({ token: r.t[1], delivered, skipped, base: { d: r.x || [], s: r.k || [] },
+          // pages updated mid-route with unsent checkmarks from an older version send everything once
+          ...(store.get(key + ":seq") != null ? { changed: Object.keys(dirty).map(Number) } : {}) }) });
       if (res.status === 410) {  // the coordinator deleted this route set
         sync.state = "gone"; store.set(key + ":pending", false); store.set(key + ":gone", true);
         render(r, key);
         return;
       }
       if (!res.ok) throw new Error(String(res.status));
-      store.set(key + ":pending", false);
+      const left = store.get(key + ":dirty") || {};  // changes made while this was being sent stay
+      for (const i of Object.keys(left)) if (left[i] <= sentAt) delete left[i];
+      store.set(key + ":dirty", left);
+      store.set(key + ":pending", Object.keys(left).length > 0);
       sync.state = "ok";
+      if (Object.keys(left).length) { clearTimeout(sync.timer); sync.timer = setTimeout(() => sendProgress(r, key), 300); }
     } catch (e) {
       sync.state = "bad";
       clearTimeout(sync.timer);
@@ -137,28 +151,37 @@
     const el = document.getElementById("sync");
     if (el) { el.className = "sync" + (sync.state === "bad" ? " bad" : ""); el.textContent = syncText(r); }
   }
+  function markDirty(key, i) {  // remember that this phone changed stop i (sent with the next report)
+    const seq = (store.get(key + ":seq") || 0) + 1;
+    const dirty = store.get(key + ":dirty") || {};
+    dirty[i] = seq;
+    store.set(key + ":seq", seq); store.set(key + ":dirty", dirty);
+  }
   function syncText(r) {
     if (!r.t) return "Checkmarks are saved on this phone only.";
     if (sync.state === "gone") return "Your coordinator removed this route, so checkmarks are no longer shared. Check with them before delivering.";
-    if (sync.state === "ok") return "Your coordinator can see your checkmarks.";
+    if (sync.state === "ok") return "Your coordinator, and anyone else with this route open, can see your checkmarks.";
     if (sync.state === "bad") return "Couldn't reach your coordinator. Checkmarks are saved and will be sent when you're back online.";
     return "Checkmarks are shared with your coordinator.";
   }
 
   const REASONS = ["No answer", "Wrong address", "Refused", "Other"];
   let askSkip = -1;  // stop whose "why skipped?" buttons are showing
+  let shown = "";  // the checkmarks on screen, so live updates re-draw only when something changed
+  const stateSig = (key, d, s) => key + JSON.stringify([[...d].sort((a, b) => a - b), Object.entries(s).sort()]);
   function render(r, key) {
     const done = new Set(store.get(key) || []);
     const skips = store.get(key + ":skip") || {};
+    shown = stateSig(key, done, skips);
     const isSkip = (i) => Object.prototype.hasOwnProperty.call(skips, i);
     const mapsApp = store.get("mapsApp") || (/iPhone|iPad|iPod|Macintosh/.test(navigator.userAgent) ? "apple" : "google");
     const stops = r.p.map((p, i) => ({ i, lat: p[0], lon: p[1], addr: p[2], who: p[3] || "", note: p[4] || "",
-      phone: p[5] || "", items: p[6] || "", es: !!p[7], reach: +p[8] || 0 }));  // reach: 1 call only, 2 text only, anything else = call or text
+      phone: p[5] || "", items: p[6] || "", es: !!p[7], reach: +p[8] || 0, go: String(p[9] || p[2] || "").trim() }));  // reach: 1 call only, 2 text only, anything else = call or text
     const tel = (n) => String(n).replace(/[^\d+]/g, "");
     const next = stops.find(s => !done.has(s.i) && !isSkip(s.i));
     const count = done.size, nskip = stops.filter(s => isSkip(s.i)).length, total = stops.length;
-    const remaining = stops.filter(s => !done.has(s.i) && !isSkip(s.i)).map(s => [s.lat, s.lon]);
-    const end = [r.e[0], r.e[1]];
+    const remaining = stops.filter(s => !done.has(s.i) && !isSkip(s.i));
+    const end = place(r.e);
 
     app.innerHTML = `
       <header>
@@ -168,9 +191,9 @@
       ${store.get(key + ":updated") ? `<div class="updated"><span>Your coordinator changed your route. Stops you already delivered are kept.</span><button type="button" class="btn" data-okupd="1">OK</button></div>` : ""}
       ${sync.state === "gone" ? `<div class="removed">Your coordinator removed this route. Check with them before you keep delivering.</div>` : ""}
       <div class="progress"><span>${count} delivered${nskip ? `, ${nskip} skipped` : ""} of ${total}</span><div class="bar"><span style="width:${total ? 100 * (count + nskip) / total : 0}%"></span></div></div>
-      ${next ? `<a class="btn primary" href="${navUrl(next.lat, next.lon, mapsApp)}" target="_blank" rel="noopener">Navigate to stop ${next.i + 1}${next.who ? ": " + esc(next.who) : ""}</a>`
+      ${next ? `<a class="btn primary" href="${navUrl(next, mapsApp)}" target="_blank" rel="noopener">Navigate to stop ${next.i + 1}${next.who ? ": " + esc(next.who) : ""}</a>`
              : !total ? `<div class="all-done">You have no stops on this route now. Thank you!</div>`
-             : `<div class="all-done">${nskip ? `All stops done (${nskip} skipped). Thank you!` : "All stops delivered. Thank you!"}</div><a class="btn primary" href="${navUrl(end[0], end[1], mapsApp)}" target="_blank" rel="noopener">Navigate to finish</a>`}
+             : `<div class="all-done">${nskip ? `All stops done (${nskip} skipped). Thank you!` : "All stops delivered. Thank you!"}</div><a class="btn primary" href="${navUrl(end, mapsApp)}" target="_blank" rel="noopener">Navigate to finish</a>`}
       ${remaining.length > 1 ? `<a class="btn" href="${wholeRouteUrl(remaining, end)}" target="_blank" rel="noopener">Open ${remaining.length > 9 ? "next 9 stops" : "the rest of the route"} in Google Maps</a>` : ""}
       <div class="endcap"><b>Start:</b> ${esc(r.s[2] || "")}</div>
       ${stops.map(s => `
@@ -187,7 +210,7 @@
             ${s.reach !== 1 ? `<a class="btn" href="sms:${tel(s.phone)}">Text${s.reach === 2 && s.who ? " " + esc(s.who.split(" ")[0]) : ""}</a>` : ""}</div>
             ${s.reach === 1 ? `<div class="pref">Prefers a call, not a text</div>` : s.reach === 2 ? `<div class="pref">Prefers a text, not a call</div>` : ""}`) : `<div class="pref">No phone number provided</div>`}
           <div class="actions">
-            <a class="btn" href="${navUrl(s.lat, s.lon, mapsApp)}" target="_blank" rel="noopener">Navigate</a>
+            <a class="btn" href="${navUrl(s, mapsApp)}" target="_blank" rel="noopener">Navigate</a>
             <label class="check"><input type="checkbox" data-i="${s.i}" ${done.has(s.i) ? "checked" : ""}> Delivered</label>
           </div>
           ${isSkip(s.i) ? `<div class="skipline"><span>Skipped: ${esc(skips[s.i])}</span><button type="button" class="linkbtn" data-unskip="${s.i}">Undo skip</button></div>`
@@ -209,6 +232,7 @@
       cb.checked ? set.add(+cb.dataset.i) : set.delete(+cb.dataset.i);
       store.set(key, [...set]);
       if (cb.checked) { const sk = store.get(key + ":skip") || {}; delete sk[cb.dataset.i]; store.set(key + ":skip", sk); }
+      markDirty(key, +cb.dataset.i);
       sendProgress(r, key);
       render(r, key);
     });
@@ -216,6 +240,8 @@
       const sk = store.get(key + ":skip") || {};
       if (why) sk[i] = why; else delete sk[i];
       store.set(key + ":skip", sk);
+      if (why) store.set(key, (store.get(key) || []).filter(x => x !== +i));
+      markDirty(key, +i);
       askSkip = -1; sendProgress(r, key); render(r, key);
     };
     app.querySelectorAll("[data-ask]").forEach(b => b.onclick = () => { askSkip = +b.dataset.ask; render(r, key); });
@@ -264,7 +290,65 @@
     } finally { checking = false; }
   }
   setInterval(checkUpdate, 120000);
-  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") checkUpdate(); });
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { checkUpdate(); liveLoop(); } });
+
+  // ---- live checkmarks (v1.16): everyone with this route open sees ticks the moment they happen ----
+  function liveUrl(r, since) {
+    const u = new URL(r.t[0]);
+    u.pathname = u.pathname.replace(/\/+$/, "") + "/live";
+    if (!u.searchParams.has("rev")) u.searchParams.set("rev", "0");
+    u.searchParams.set("k", r.t[1]);
+    u.searchParams.set("since", since || "");
+    u.searchParams.set("wait", "25");
+    return u.href;
+  }
+  let liveOn = false, liveSig = "", liveOff = false;
+  const pause = (ms) => new Promise(res => setTimeout(res, ms));
+  async function liveLoop() {
+    if (liveOn || liveOff) return;
+    liveOn = true;
+    try {
+      while (current && current.r.t && !liveOff && sync.state !== "gone"
+             && document.visibilityState !== "hidden" && navigator.onLine !== false) {
+        const { r, key } = current;
+        let res;
+        try { res = await fetch(liveUrl(r, liveSig), { cache: "no-store" }); }
+        catch (e) { await pause(5000); continue; }
+        if (!current || current.key !== key) { liveSig = ""; continue; }  // the route on screen changed meanwhile
+        if (res.status === 410) { sync.state = "gone"; store.set(key + ":gone", true); render(r, key); break; }
+        if (res.status === 404) { liveOff = true; break; }  // a planner older than v1.16: the 2-minute check still works
+        if (res.status === 204) continue;
+        if (res.status !== 200) { await pause(5000); continue; }
+        const d = await res.json();
+        liveSig = d.sig || "";
+        const linkRev = +(new URL(r.t[0]).searchParams.get("rev") || 0);
+        if (Number.isInteger(d.newest) && d.newest > linkRev) {  // the coordinator changed the route
+          await checkUpdate();
+          if (current && current.key === key) await pause(5000);
+          liveSig = "";
+          continue;
+        }
+        // Take what's on the server, except stops this phone changed that haven't been sent yet.
+        const dirty = store.get(key + ":dirty") || {};
+        const mine = (i) => Object.prototype.hasOwnProperty.call(dirty, i);
+        const n = r.p.length, ok = (i) => Number.isInteger(i) && i >= 0 && i < n;
+        const oldD = store.get(key) || [], oldS = store.get(key + ":skip") || {};
+        const nd = new Set((d.d || []).filter(i => ok(i) && !mine(i)));
+        oldD.forEach(i => { if (mine(i)) nd.add(i); });
+        const ns = {};
+        (d.s || []).forEach(a => { if (Array.isArray(a) && ok(a[0]) && !mine(a[0])) ns[a[0]] = String(a[1] || "Other"); });
+        Object.keys(oldS).forEach(i => { if (mine(i)) ns[i] = oldS[i]; });
+        const newD = [...nd].sort((a, b) => a - b);
+        // (Another tab on this phone may already have saved the same checkmarks, so compare with the screen.)
+        if (stateSig(key, newD, ns) !== shown) {
+          store.set(key, newD); store.set(key + ":skip", ns);
+          if (sync.state !== "bad") sync.state = "ok";
+          render(r, key);
+        }
+      }
+    } finally { liveOn = false; }
+  }
+  setInterval(liveLoop, 5000);  // picks up again after the phone was offline or the page hidden
   window.addEventListener("online", () => checkUpdate());
 
   async function start() {
@@ -315,6 +399,7 @@
       if (store.get(key + ":pending")) sendProgress(r, key);  // finish a send that didn't get through
       window.addEventListener("online", () => { if (current && store.get(current.key + ":pending")) sendProgress(current.r, current.key); });
       checkUpdate();
+      liveSig = ""; liveLoop();
     } catch (e) {
       app.innerHTML = `<div class="err"><h1>This route link didn't open</h1><p>${esc(e.message && e.message.includes("browser") ? e.message : "The link may have been cut off. Ask your coordinator to send it again.")}</p></div>`;
     }
