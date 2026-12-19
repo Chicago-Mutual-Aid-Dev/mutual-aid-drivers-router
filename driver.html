@@ -41,6 +41,9 @@
   .check input { width:22px; height:22px; accent-color: var(--done); }
   .endcap { color: var(--muted); font-size: 15px; }
   .endcap b { color: var(--ink); }
+  .btn.picked { width:100%; margin-top:8px; font-weight:600; }
+  .endcap.finish { display:flex; align-items:center; justify-content:space-between; gap:10px; }
+  .endcap.finish .btn { flex:none; }
   .settings { display:flex; align-items:center; gap:8px; color:var(--muted); font-size:14px; }
   select { font:inherit; padding:6px 8px; border-radius:8px; border:1px solid var(--line); background:var(--card); color:var(--ink); }
   .updated { background:var(--card); border:1px solid var(--accent); border-radius:8px; padding:12px 14px; margin:12px 0; display:flex; gap:10px; align-items:center; justify-content:space-between; font-weight:600; }
@@ -104,11 +107,10 @@
       ? `https://maps.apple.com/?daddr=${to}&dirflg=d`
       : `https://www.google.com/maps/dir/?api=1&destination=${to}&travelmode=driving`;
   }
-  function wholeRouteUrl(places, end) { // from your current location through the next stops (Google allows 9 in between)
-    const legs = places.slice(0, 9);
-    const dest = places.length > 9 ? places[9] : end;
+  function wholeRouteUrl(list) { // from your current location through the list in order (Google allows 9 in between)
+    const dest = list[Math.min(list.length, 10) - 1], via = list.slice(0, Math.min(list.length, 10) - 1);
     const q = new URLSearchParams({ api: "1", destination: where(dest), travelmode: "driving" });
-    if (legs.length && dest !== legs[legs.length - 1]) q.set("waypoints", legs.map(where).join("|"));
+    if (via.length) q.set("waypoints", via.map(where).join("|"));
     return "https://www.google.com/maps/dir/?" + q.toString().replace(/%2C/g, ",").replace(/%7C/g, "|");
   }
   const place = (a) => ({ lat: a[0], lon: a[1], go: String(a[3] || a[2] || "").trim() });  // start / finish
@@ -181,7 +183,13 @@
     const next = stops.find(s => !done.has(s.i) && !isSkip(s.i));
     const count = done.size, nskip = stops.filter(s => isSkip(s.i)).length, total = stops.length;
     const remaining = stops.filter(s => !done.has(s.i) && !isSkip(s.i));
-    const end = place(r.e);
+    const end = r.e && !r.ne ? place(r.e) : null;
+    // A start is a pickup (v1.21): until the driver taps "Picked up" (or checks off a stop), the big button goes
+    // there first. The Google Maps button covers the pickup (until then), the stops left, then the finish.
+    const started = count + nskip > 0, pickup = !r.ns && r.s ? place(r.s) : null;
+    const atPickup = !!pickup && !started && !store.get(key + ":picked") && total > 0;
+    const begin = atPickup ? [pickup] : [];
+    const whole = [...begin, ...remaining, ...(end ? [end] : [])];  // no finish (v1.19): the route ends at the last delivery
 
     app.innerHTML = `
       <header>
@@ -191,11 +199,13 @@
       ${store.get(key + ":updated") ? `<div class="updated"><span>Your coordinator changed your route. Stops you already delivered are kept.</span><button type="button" class="btn" data-okupd="1">OK</button></div>` : ""}
       ${sync.state === "gone" ? `<div class="removed">Your coordinator removed this route. Check with them before you keep delivering.</div>` : ""}
       <div class="progress"><span>${count} delivered${nskip ? `, ${nskip} skipped` : ""} of ${total}</span><div class="bar"><span style="width:${total ? 100 * (count + nskip) / total : 0}%"></span></div></div>
-      ${next ? `<a class="btn primary" href="${navUrl(next, mapsApp)}" target="_blank" rel="noopener">Navigate to stop ${next.i + 1}${next.who ? ": " + esc(next.who) : ""}</a>`
+      ${atPickup ? `<a class="btn primary" href="${navUrl(pickup, mapsApp)}" target="_blank" rel="noopener">Navigate to pickup or start: ${esc(r.s[2] || "")}</a>
+               <button type="button" class="btn picked" data-picked="1">Picked up / ready to go ✓</button>`
+             : next ? `<a class="btn primary" href="${navUrl(next, mapsApp)}" target="_blank" rel="noopener">Navigate to stop ${next.i + 1}${next.who ? ": " + esc(next.who) : ""}</a>`
              : !total ? `<div class="all-done">You have no stops on this route now. Thank you!</div>`
-             : `<div class="all-done">${nskip ? `All stops done (${nskip} skipped). Thank you!` : "All stops delivered. Thank you!"}</div><a class="btn primary" href="${navUrl(end, mapsApp)}" target="_blank" rel="noopener">Navigate to finish</a>`}
-      ${remaining.length > 1 ? `<a class="btn" href="${wholeRouteUrl(remaining, end)}" target="_blank" rel="noopener">Open ${remaining.length > 9 ? "next 9 stops" : "the rest of the route"} in Google Maps</a>` : ""}
-      <div class="endcap"><b>Start:</b> ${esc(r.s[2] || "")}</div>
+             : `<div class="all-done">${nskip ? `All stops done (${nskip} skipped). Thank you!` : "All stops delivered. Thank you!"}</div>${end ? `<a class="btn primary" href="${navUrl(end, mapsApp)}" target="_blank" rel="noopener">Navigate to finish</a>` : ""}`}
+      ${whole.length > 1 ? `<a class="btn" href="${wholeRouteUrl(whole)}" target="_blank" rel="noopener">Open ${whole.length > 10 ? "the next part of the route" : started ? "the rest of the route" : "the whole route"} in Google Maps</a>` : ""}
+      ${r.ns ? "" : `<div class="endcap finish"><span><b>Pickup or start:</b> ${esc(r.s[2] || "")}${!atPickup && (started || store.get(key + ":picked")) ? " ✓" : ""}</span><a class="btn" href="${navUrl(place(r.s), mapsApp)}" target="_blank" rel="noopener">Navigate</a></div>`}
       ${stops.map(s => `
         <section class="card${done.has(s.i) ? " done" : ""}${isSkip(s.i) ? " skipped" : ""}${next && next.i === s.i ? " next" : ""}">
           <div class="row"><div class="num">${s.i + 1}</div><div>
@@ -218,11 +228,13 @@
               <button type="button" class="linkbtn" data-cancel="1">Cancel</button>`
             : `<button type="button" class="linkbtn" data-ask="${s.i}">Couldn't deliver? Mark skipped</button>`}
         </section>`).join("")}
-      <div class="endcap"><b>Finish:</b> ${esc(r.e[2] || "")}</div>
+      ${end ? `<div class="endcap finish"><span><b>Finish:</b> ${esc(r.e[2] || "")}</span><a class="btn" href="${navUrl(end, mapsApp)}" target="_blank" rel="noopener">Navigate</a></div>` : `<div class="endcap">Your route ends after the last delivery.</div>`}
       <div class="settings"><label for="mapsApp">Open directions in</label>
         <select id="mapsApp"><option value="google">Google Maps</option><option value="apple">Apple Maps</option></select></div>
       <p id="sync" class="sync${sync.state === "bad" ? " bad" : ""}">${esc(syncText(r))}</p>`;
 
+    const pk = app.querySelector("[data-picked]");
+    if (pk) pk.onclick = () => { store.set(key + ":picked", true); render(r, key); };
     const ok = app.querySelector("[data-okupd]");
     if (ok) ok.onclick = () => { store.set(key + ":updated", false); render(r, key); };
     app.querySelector("#mapsApp").value = mapsApp;
